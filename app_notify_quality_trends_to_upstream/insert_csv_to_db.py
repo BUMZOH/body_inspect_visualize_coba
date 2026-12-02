@@ -22,13 +22,14 @@ FTP_PASSWORD = ""
 REMOTE_DIR = "/MMC/INSPECTION_DATA"
 TABLE_NAME = "measurement_result"
 
+FTP_TIMEOUT_SEC = 15  # FTP通信のタイムアウト秒数
 INTERVAL_SEC = 300  # 次の実行までの待機秒数
 
 CSV_COLUMNS = [
     "measured_at", "part_no", "proc_machine_no", "process_date",
     "measured_value", "judgment", "upper_limit", "lower_limit",
 ]
-FILE_PATTERN = re.compile(r"^([a-z][a-z0-9_]*)_(\d{8})_(\d{4})\.csv$", re.I)
+FILE_PATTERN = re.compile(r"^([a-z][a-z0-9_]*)_(\d{6})_(\d{4})\.csv$", re.I)
 
 
 # ================================================
@@ -68,7 +69,8 @@ def get_csv_files(ftp):
         if match:
             item, day, hour_minute = match.groups()
             try:
-                file_time = datetime.strptime(f"{day}{hour_minute}", "%Y%m%d%H%M")
+                # file_time = datetime.strptime(f"{day}{hour_minute}", "%Y%m%d%H%M")
+                file_time = datetime.strptime(f"{day}{hour_minute}", "%y%m%d%H%M")
             except ValueError:
                 continue
             files.append((file_time, item, name, remote_name))
@@ -192,7 +194,7 @@ def insert_rows(conn, rows):
 
 def process_machine(conn, machine_no, plc_ip):
     """指定した号機のCSVを取得し、DBへ登録する。"""
-    with FTP(plc_ip, timeout=3) as ftp:
+    with FTP(plc_ip, timeout=FTP_TIMEOUT_SEC) as ftp:
         ftp.login(FTP_USER, FTP_PASSWORD)
         print("FTP接続成功")
         files = get_csv_files(ftp)
