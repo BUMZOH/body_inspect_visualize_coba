@@ -121,7 +121,6 @@ STAFF_NAMES = []    # Combobox リスト作成用
 kpi_value_labels = {}
 kpi_title_labels = {}
 lbl_daily_goal = None  # 生産日の目標生産数を表示するLabel
-lbl_overtime = None
 
 # 下段中央の進捗グラフ（Canvas・見出し・達成率）
 progress_charts = {}
@@ -289,15 +288,19 @@ def get_production_summary(base_datetime):
     if daily_goal < 0:
         raise ValueError("生産日の生産目標は0以上である必要があります。")
 
-    # 1時間の目標は24時間分の目標を24で割る
-    recent_target = daily_goal / 24
+    # 昼勤・夜勤の定時間は各9時間、合計18時間
+    hourly_target = daily_goal / 18
+    hour = base_datetime.hour
+    is_regular = 8 <= hour < 17 or hour >= 20 or hour < 5
+    recent_target = hourly_target if is_regular else 0
 
-    # 8:00から基準時間の1時間後までの経過時間を求める
-    # 例：翌日5:00が基準なら、翌日6:00までの22時間
+    # 生産日8:00からの経過時間のうち、定時間だけを累積する
     elapsed_hours = (end_datetime - start_datetime).total_seconds() / 3600
-    total_target = recent_target * elapsed_hours
+    day_hours = min(elapsed_hours, 9)
+    night_hours = max(0, min(elapsed_hours - 12, 9))
+    total_target = daily_goal * (day_hours + night_hours) / 18
 
-    return recent_actual, recent_target, total_actual, total_target
+    return recent_actual, recent_target, total_actual, total_target, daily_goal
 
 
 def get_production_status(actual, target):
@@ -502,7 +505,7 @@ def create_table_cell(parent, text, row, col, bg="white", fg="#111111", size=15,
     lbl_cell.grid(row=row, column=col, sticky="nsew")
     return lbl_cell
 
-def create_kpi_table(parent, title_text, actual, target, status, key):
+def create_kpi_table(parent, title_text, actual, target, key):
     frm_block = tk.Frame(parent, bg=PANEL)
     lbl_title = label(frm_block, title_text, 18, True)
     lbl_title.pack(anchor="w", pady=(0, 6))
@@ -511,11 +514,11 @@ def create_kpi_table(parent, title_text, actual, target, status, key):
     frm_table = tk.Frame(frm_block, bg=PANEL)
     frm_table.pack(fill="x")
 
-    for c, heading in enumerate(["実 績", "目 標", "達成率", "進捗"]):
+    for c, heading in enumerate(["実 績", "目 標", "達成率"]):
         create_table_cell(frm_table, heading, 0, c, HEADER, "white", 14, 9)
 
     rate = round(actual / target * 100) if target else 0
-    values = [f"{actual:,}", f"{target:,.0f}", f"{rate}%", status]
+    values = [f"{actual:,}", f"{target:,.0f}", f"{rate}%"]
     kpi_value_labels[key] = []
 
     for c, value in enumerate(values):
@@ -531,18 +534,15 @@ def create_kpi_table(parent, title_text, actual, target, status, key):
 def update_kpi_table(key, actual, target):
     # 目標0の場合は達成率を計算しない
     if target <= 0:
-        rate_text = "-"
-        status = "対象外"
+        rate_text = "0%"
     else:
         rate = actual / target * 100
         rate_text = f"{round(rate)}%"
-        status = get_production_status(actual, target)
 
     values = [
         f"{actual:,}",
         f"{target:,.0f}",
         rate_text,
-        status,
     ]
 
     for lbl_cell, value in zip(kpi_value_labels[key], values):
@@ -601,6 +601,9 @@ def draw_ratio_bar(index, show_percentage=False):
 
 def play_progress_sound():
     """直近1時間の進捗状況に応じた効果音を再生する。"""
+
+    if result_progress_status == "対象外":
+        return
 
     if result_progress_status == "順調":
         sound_file = LEVEL_UP_SOUND
@@ -816,7 +819,7 @@ def create_top_panel():
     create_weekly_table()
 
 def create_bottom_panel():
-    global lbl_daily_goal, lbl_overtime
+    global lbl_daily_goal
     frm_bottom = tk.Frame(frm_main, bg=PANEL, highlightbackground=LINE, highlightthickness=4)
     frm_bottom.grid(row=3, column=0, sticky="nsew")
     frm_bottom.grid_columnconfigure(0, minsize=520)
@@ -827,16 +830,16 @@ def create_bottom_panel():
     frm_left = tk.Frame(frm_bottom, bg=PANEL)
     frm_left.grid(row=0, column=0, sticky="nsew", padx=14, pady=(25,10))
     create_kpi_table(
-        frm_left, "直近1時間", 0, 0, "-", "recent"
+        frm_left, "直近1時間", 0, 0, "recent"
     ).pack(fill="x")
     create_kpi_table(
-        frm_left, "累積生産数", 0, 0, "-", "total"
+        frm_left, "累積生産数", 0, 0, "total"
     ).pack(fill="x", pady=(8, 20))
     frm_control = tk.Frame(frm_left, bg=PANEL)
     frm_control.pack(fill="x", pady=(12, 0))
 
-    # 上のKPI表と同じ幅を4等分し、1列分を使用する
-    for c in range(4):
+    # 上のKPI表と同じ幅を3等分し、1列分を使用する
+    for c in range(3):
         frm_control.grid_columnconfigure(c, weight=1, uniform="kpi")
 
     # 上段：見出し
@@ -847,9 +850,6 @@ def create_bottom_panel():
     lbl_daily_goal = create_table_cell(frm_control, "-", 1, 0, "white", "#111111", 14, 9)
 
     
-    # 残業目安を縦2段の表で表示する
-    create_table_cell(frm_control, "残業目安", 0, 1, HEADER, "white", 14, 9)
-    lbl_overtime = create_table_cell(frm_control, "", 1, 1, "white", "#111111", 14, 9)
 
 
     frm_middle = tk.Frame(frm_bottom, bg=PANEL)
@@ -875,21 +875,19 @@ def create_bottom_panel():
     create_bot_section(frm_bottom)
 
 def create_progress_section(frm_middle):
-    def make_progress(key, title_text, display_max=125):
-        """共通の0～125%スケールで進捗グラフを作成する。"""
+    def make_progress(key, title_text, display_max=100):
+        """共通の0～100%スケールで進捗グラフを作成する。"""
         lbl_title = label(frm_middle, title_text, 16, True)
         lbl_title.pack(anchor="w")
 
-        # 2つのグラフは共通の125%スケールを使う
-        # 累積側は100%まで表示するため、横幅を全体の80%にする
-        width_ratio = display_max / 125
+        # 号機別生産数の表と同じ横幅にする
 
         frm_progress = tk.Frame(frm_middle, bg=PANEL, height=92)
         frm_progress.pack(fill="x", pady=(0, 10))
         frm_progress.pack_propagate(False)
 
         frm_axis = tk.Frame(frm_progress, bg=PANEL)
-        frm_axis.place(relx=0, rely=0, relwidth=width_ratio, height=25)
+        frm_axis.place(relx=0, rely=0, relwidth=1.0, height=25)
 
         percentages = list(range(0, display_max + 1, 25))
 
@@ -914,7 +912,7 @@ def create_progress_section(frm_middle):
             highlightbackground="#555555",
             highlightthickness=3,
         )
-        cvs_progress.place(relx=0, y=25, relwidth=width_ratio, height=64)
+        cvs_progress.place(relx=0, y=25, relwidth=1.0, height=64)
 
         # 結果表示時とCanvasのサイズ変更時に再描画できるよう保存
         progress_charts[key] = {
@@ -927,7 +925,7 @@ def create_progress_section(frm_middle):
             "<Configure>", lambda event, k=key: draw_progress_chart(k)
         )
 
-    make_progress("recent", "直近1時間", display_max=125)
+    make_progress("recent", "直近1時間", display_max=100)
     make_progress("total", "累積生産数", display_max=100)
 
 
@@ -949,7 +947,7 @@ def draw_progress_chart(key):
     bar_color = PROGRESS_COLORS[status]
 
     # 達成率が表示上限を超えた場合は、バーを右端で止める
-    # 例：150%のとき、125%スケールでは125%まで塗りつぶす
+    # 例：150%のとき、100%まで塗りつぶす
     bar_ratio = max(0, min(rate / display_max, 1))
     cvs_progress.create_rectangle(
         0, 0, w * bar_ratio, h, fill=bar_color, outline=""
@@ -1198,9 +1196,8 @@ def clear_bottom_results():
         for lbl_cell in labels:
             lbl_cell.configure(text="")
 
-    # 目標生産数・残業目安
+    # 目標生産数
     lbl_daily_goal.configure(text="")
-    lbl_overtime.configure(text="")
 
     # 進捗グラフ
     for chart in progress_charts.values():
@@ -1246,16 +1243,6 @@ def update_bottom_results():
     # 目標生産数を更新
     lbl_daily_goal.configure(text=f"{data['daily_goal']:,}")
 
-    # 残業目安を更新
-    if data["total_target"] <= 0:
-        overtime = "なし"
-    elif data["total_actual"] < data["total_target"]:
-        overtime = "あり"
-    else:
-        overtime = "なし"
-
-    lbl_overtime.configure(text=overtime)
-
     # 下段中央の進捗グラフを更新
     for key in ("recent", "total"):
         update_progress_chart(
@@ -1280,7 +1267,7 @@ def execute_results(base_datetime):
 
     # 下段左側の生産実績・目標を取得
     try:
-        recent_actual, recent_target, total_actual, total_target = (
+        recent_actual, recent_target, total_actual, total_target, daily_goal = (
             get_production_summary(base_datetime)
         )
     except (sqlite3.Error, ValueError) as error:
@@ -1420,9 +1407,6 @@ def execute_results(base_datetime):
         hour=8, minute=0, second=0, microsecond=0
     )
     end_datetime = base_datetime + timedelta(hours=1)
-
-    # 生産日の目標生産数を計算
-    daily_goal = round(recent_target * 24)
 
     # 直近1時間の進捗状況を保存
     result_progress_status = get_production_status(
