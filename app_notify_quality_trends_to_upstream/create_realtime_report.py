@@ -21,7 +21,7 @@ BROWSER_REFRESH_SECONDS = 60
 
 DESKTOP_PATH = Path.home() / "Desktop"
 OUTPUT_HTML_PATH = DESKTOP_PATH / "body_insp_measurement_trend.html"
-
+TEMP_HTML_PATH = DESKTOP_PATH / "temp_measurement_trend.html"
 
 # ================================================
 #   Functions
@@ -95,13 +95,16 @@ def create_html_report(std_datetime):
                 "--no-input",
                 "--no-prompt",
                 "--output",
-                str(OUTPUT_HTML_PATH),
+                str(TEMP_HTML_PATH),
                 OUTPUT_NOTEBOOK_PATH,
             ],
             check=True,
         )
 
-        add_auto_refresh(OUTPUT_HTML_PATH)
+        add_auto_refresh(TEMP_HTML_PATH)
+
+        # 完成したHTMLファイルで本番ファイルを置き換える
+        TEMP_HTML_PATH.replace(OUTPUT_HTML_PATH)
 
         print(f"HTMLを更新しました: {OUTPUT_HTML_PATH}")
 
