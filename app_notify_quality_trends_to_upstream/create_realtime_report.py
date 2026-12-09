@@ -65,7 +65,7 @@ def normalize_datetime(value):
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def create_html_report(std_datetime):
+def create_html_report(std_datetime, enable_plc_notification=False):
     print()
     print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] レポート更新開始")
     print(f"基準日時: {std_datetime}")
@@ -79,6 +79,7 @@ def create_html_report(std_datetime):
             cwd=str(BASE_DIR),
             parameters={
                 "STD_DATETIME": std_datetime,
+                "ENABLE_PLC_NOTIFICATION": enable_plc_notification,
             },
         )
 
@@ -157,7 +158,11 @@ def main():
                     std_datetime or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 )
 
-                create_html_report(current_std_datetime)
+                # 基準日時を入力せずにEnterキーを押した場合はPLCへの異常通知を有効にする
+                create_html_report(
+                    current_std_datetime,
+                    enable_plc_notification=(std_datetime is None),
+                )
 
                 if not browser_opened:
                     webbrowser.open(OUTPUT_HTML_PATH.resolve().as_uri())
