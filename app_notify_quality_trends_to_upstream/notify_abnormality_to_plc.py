@@ -23,7 +23,7 @@ PLC_DEVICES = {
     "inner_diameter":   {412: "LR1400", 413: "LR1401", 416: "LR1402", 421: "LR1403", 428: "LR1404"},
 }
 
-NG_THRESHOLD = 5    # 異常検知条件(連続NG発生回数)
+NG_THRESHOLD = 10    # 異常検知条件(連続NG発生回数)
 
 
 def has_consecutive_ng(df):

@@ -1,3 +1,4 @@
+import logging
 import subprocess  # 外部コマンド実行（nbconvert）
 import sys
 import time
@@ -81,6 +82,7 @@ def create_html_report(std_datetime, enable_plc_notification=False):
                 "STD_DATETIME": std_datetime,
                 "ENABLE_PLC_NOTIFICATION": enable_plc_notification,
             },
+            log_output=True,
         )
 
         print("HTMLを作成しています...")
@@ -137,6 +139,9 @@ def add_auto_refresh(html_path):
 #   Main
 # ================================================
 def main():
+    # Papermillのログをターミナルに表示するため、ログレベルをINFOに設定する
+    logging.basicConfig(level=logging.INFO)
+    
     print(f"実行環境 = {sys.executable}")
 
     input_datetime = input("基準日時（Enterで現在日時）: ").strip()
